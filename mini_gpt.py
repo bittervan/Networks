@@ -35,7 +35,10 @@ def softmax(x):
     return exps / exps.sum(dim=-1, keepdim=True)
 
 def cross_entropy(x, y):
-    probs = softmax(x.view(-1, V))
+    x = x.float()
+    x_max = x.max(dim=-1, keepdim=True).values
+    log_probs = (x - x_max) - torch.log(torch.exp(x - x_max).sum(dim=-1, keepdim=True))
+    return -log_probs[torch.arange(x.size(0), device=x.device), y].mean()
 
 class CausalSetAttention(nn.Module):
     def __init__(self):
@@ -63,6 +66,7 @@ class CausalSetAttention(nn.Module):
         out = weights @ v
 
         out = out.transpose(1, 2).contiguous().view(b, t, c)
+        return self.proj(out)
 
 class Block(nn.Module):
     def __init__(self):
@@ -105,8 +109,8 @@ class MiniGPT(nn.Module):
     def generate(self, idx, max_new_tokens=300):
         self.eval()
         for _ in range(max_new_tokens):
-            logits, loss = self.forward(idx)
-            final = softmax(logits[-1, :])
+            logits, loss = self.forward(idx[:, -T:])
+            final = softmax(logits[:, -1, :])
             next_id = torch.multinomial(final, 1)
             idx = torch.cat([idx, next_id], dim=1)
 
